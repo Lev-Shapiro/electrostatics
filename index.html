@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Electric Field Simulator</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts for a clean look -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom style for the toggle switch */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #4f46e5; /* indigo-600 */
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #4f46e5; /* indigo-600 */
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-200 antialiased">
+
+    <div class="flex flex-col lg:flex-row h-screen overflow-hidden">
+
+        <!-- Controls Panel -->
+        <div class="w-full lg:w-96 bg-gray-800 p-6 space-y-6 shadow-2xl overflow-y-auto">
+            <div class="border-b border-gray-700 pb-4">
+                <h1 class="text-2xl font-bold text-white">Electric Field Simulator</h1>
+                <p class="text-sm text-gray-400 mt-1">Add charges and click on the canvas to see the resulting electric field.</p>
+            </div>
+
+            <!-- Add Charge Form -->
+            <div class="bg-gray-900/50 p-5 rounded-lg space-y-5">
+                <h2 class="text-lg font-semibold text-white">Add a New Charge</h2>
+                
+                <!-- Position Control -->
+                <div>
+                    <label for="charge-position" class="block text-sm font-medium text-gray-300">Position on Axis (<span id="position-value">0</span>%)</label>
+                    <input id="charge-position" type="range" min="-100" max="100" value="0" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer mt-2">
+                </div>
+
+                <!-- Magnitude Control -->
+                <div>
+                    <label for="charge-magnitude" class="block text-sm font-medium text-gray-300">Magnitude (<span id="magnitude-value">50</span>)</label>
+                    <input id="charge-magnitude" type="range" min="1" max="100" value="50" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer mt-2">
+                </div>
+                
+                <!-- Polarity Control -->
+                <div class="flex items-center justify-between">
+                     <span class="text-sm font-medium text-gray-300">Charge Type</span>
+                     <div class="relative inline-block w-14 h-8 cursor-pointer rounded-full">
+                        <input id="charge-polarity" type="checkbox" class="absolute w-0 h-0 opacity-0"/>
+                        <label class="toggle-label block w-14 h-8 rounded-full transition-colors" for="charge-polarity" id="polarity-bg">
+                            <span class="absolute left-1 top-1 w-6 h-6 rounded-full bg-white transition-transform duration-300 ease-in-out flex items-center justify-center font-bold" id="polarity-indicator">+</span>
+                        </label>
+                    </div>
+                </div>
+
+                <button id="add-charge-btn" class="w-full bg-indigo-600 text-white font-semibold py-3 rounded-lg hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-indigo-500 transition-all duration-200">
+                    Add Charge
+                </button>
+            </div>
+
+            <!-- Visualization Settings -->
+            <div class="bg-gray-900/50 p-5 rounded-lg space-y-5">
+                 <h2 class="text-lg font-semibold text-white">Visualization</h2>
+                 <div>
+                    <label for="particle-density" class="block text-sm font-medium text-gray-300">Particle Density (<span id="density-value">2000</span>)</label>
+                    <input id="particle-density" type="range" min="100" max="5000" value="2000" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer mt-2">
+                </div>
+                <button id="generate-particles-btn" class="w-full bg-indigo-600 text-white font-semibold py-2 rounded-lg hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-gray-800 focus:ring-indigo-500 transition-all duration-200">
+                    Generate Particles
+                </button>
+            </div>
+
+            <!-- Charge List -->
+            <div class="space-y-3">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-lg font-semibold text-white">Active Charges</h2>
+                    <button id="clear-all-btn" class="text-sm text-indigo-400 hover:text-indigo-300 font-medium">Clear All</button>
+                </div>
+                <div id="charge-list" class="space-y-2 max-h-60 overflow-y-auto pr-2">
+                   <!-- Charges will be dynamically added here -->
+                   <p id="no-charges-message" class="text-gray-500 text-sm text-center py-4">No charges added yet.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulation Canvas -->
+        <div class="flex-grow bg-gray-900 flex items-center justify-center p-4">
+            <canvas id="simulationCanvas" class="bg-black rounded-lg shadow-inner w-full h-full"></canvas>
+        </div>
+
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM ELEMENT SELECTION ---
+            const canvas = document.getElementById('simulationCanvas');
+            const ctx = canvas.getContext('2d');
+
+            const positionSlider = document.getElementById('charge-position');
+            const positionValue = document.getElementById('position-value');
+            const magnitudeSlider = document.getElementById('charge-magnitude');
+            const magnitudeValue = document.getElementById('magnitude-value');
+            const polarityToggle = document.getElementById('charge-polarity');
+            const polarityIndicator = document.getElementById('polarity-indicator');
+            const polarityBg = document.getElementById('polarity-bg');
+            const addChargeBtn = document.getElementById('add-charge-btn');
+            const chargeListContainer = document.getElementById('charge-list');
+            const noChargesMessage = document.getElementById('no-charges-message');
+            const clearAllBtn = document.getElementById('clear-all-btn');
+            const densitySlider = document.getElementById('particle-density');
+            const densityValue = document.getElementById('density-value');
+
+            // --- STATE MANAGEMENT ---
+            let charges = [];
+            let previewPoint = null;
+            let fieldParticles = [];
+            let particleCount = 2000;
+            let isGeneratingParticles = false;
+            let lastCursorPosition = null;
+            // Coulomb's constant scaled for visualization purposes
+            const K_CONSTANT = 8000; 
+
+            // --- CANVAS & DRAWING SETUP ---
+            function resizeCanvas() {
+                const parent = canvas.parentElement;
+                canvas.width = parent.clientWidth;
+                canvas.height = parent.clientHeight;
+                // When canvas is resized, re-initialize particles across the new space.
+                initializeParticles();
+                // No need to call draw() here, the animation loop handles it.
+            }
+
+            // Draws a single charge on the canvas
+            function drawCharge(charge) {
+                const radius = 8 + charge.magnitude * 0.1;
+                ctx.beginPath();
+                ctx.arc(charge.x, charge.y, radius, 0, 2 * Math.PI);
+                ctx.fillStyle = charge.isPositive ? 'rgba(239, 68, 68, 0.8)' : 'rgba(59, 130, 246, 0.8)';
+                ctx.fill();
+                ctx.strokeStyle = charge.isPositive ? 'rgb(255, 150, 150)' : 'rgb(150, 180, 255)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Draw + or - sign
+                ctx.fillStyle = 'white';
+                ctx.font = `bold ${radius}px Inter`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(charge.isPositive ? '+' : '-', charge.x, charge.y + 1);
+            }
+
+            // Draws the horizontal axis line
+            function drawAxis() {
+                ctx.beginPath();
+                ctx.moveTo(0, canvas.height / 2);
+                ctx.lineTo(canvas.width, canvas.height / 2);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.lineWidth = 1;
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draws the resulting electric field vector at the preview point
+            function drawFieldVector(startPoint, vector) {
+                const magnitude = Math.sqrt(vector.x ** 2 + vector.y ** 2);
+                if (magnitude === 0) return;
+
+                // Scale the vector for better visualization (logarithmic scaling)
+                const maxLength = 200;
+                const scale = maxLength * Math.log10(1 + magnitude) / (1 + Math.log10(1 + magnitude));
+                const endX = startPoint.x + vector.x / magnitude * scale;
+                const endY = startPoint.y + vector.y / magnitude * scale;
+
+                // Draw the vector line
+                ctx.beginPath();
+                ctx.moveTo(startPoint.x, startPoint.y);
+                ctx.lineTo(endX, endY);
+                ctx.strokeStyle = '#facc15'; // yellow-400
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Draw the arrowhead
+                const angle = Math.atan2(endY - startPoint.y, endX - startPoint.x);
+                const headlen = 10;
+                ctx.beginPath();
+                ctx.moveTo(endX, endY);
+                ctx.lineTo(endX - headlen * Math.cos(angle - Math.PI / 6), endY - headlen * Math.sin(angle - Math.PI / 6));
+                ctx.lineTo(endX - headlen * Math.cos(angle + Math.PI / 6), endY - headlen * Math.sin(angle + Math.PI / 6));
+                ctx.closePath();
+                ctx.fillStyle = '#facc15';
+                ctx.fill();
+            }
+            
+            // Main draw function to render the entire scene
+            function draw() {
+                // Use a semi-transparent fill to create motion blur/trails for particles
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                drawAxis();
+
+                charges.forEach(drawCharge);
+                
+                if (previewPoint) {
+                    // Draw a marker at the preview point
+                    ctx.beginPath();
+                    ctx.moveTo(previewPoint.x - 5, previewPoint.y - 5);
+                    ctx.lineTo(previewPoint.x + 5, previewPoint.y + 5);
+                    ctx.moveTo(previewPoint.x + 5, previewPoint.y - 5);
+                    ctx.lineTo(previewPoint.x - 5, previewPoint.y + 5);
+                    ctx.strokeStyle = 'rgba(250, 204, 21, 0.5)';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                    
+                    const netField = calculateNetField(previewPoint);
+                    drawFieldVector(previewPoint, netField);
+                }
+            }
+            
+            // --- PHYSICS CALCULATION ---
+            function calculateNetField(point) {
+                let netField = { x: 0, y: 0 };
+
+                charges.forEach(charge => {
+                    const dx = point.x - charge.x;
+                    const dy = point.y - charge.y;
+                    const rSquared = dx * dx + dy * dy;
+                    
+                    // Prevent division by zero if the point is exactly on a charge
+                    if (rSquared < 1) return;
+
+                    const r = Math.sqrt(rSquared);
+                    const magnitudeE = K_CONSTANT * charge.magnitude / rSquared;
+                    
+                    let Ex = magnitudeE * (dx / r);
+                    let Ey = magnitudeE * (dy / r);
+
+                    if (!charge.isPositive) {
+                        Ex = -Ex;
+                        Ey = -Ey;
+                    }
+
+                    netField.x += Ex;
+                    netField.y += Ey;
+                });
+                return netField;
+            }
+
+            // --- ANIMATION ---
+            function createParticle(x, y) {
+                return {
+                    x: x !== undefined ? x : Math.random() * canvas.width,
+                    y: y !== undefined ? y : Math.random() * canvas.height
+                };
+            }
+
+            function initializeParticles() {
+                fieldParticles = [];
+                for (let i = 0; i < particleCount; i++) {
+                    fieldParticles.push(createParticle());
+                }
+            }
+
+            function addParticlesAtCursor(x, y, count = 10) {
+                for (let i = 0; i < count; i++) {
+                    const spread = 20; // Spread radius around cursor
+                    const angle = Math.random() * Math.PI * 2;
+                    const distance = Math.random() * spread;
+                    const particleX = x + Math.cos(angle) * distance;
+                    const particleY = y + Math.sin(angle) * distance;
+                    fieldParticles.push(createParticle(particleX, particleY));
+                }
+            }
+
+            function updateAndDrawParticles() {
+                const particleSpeed = 1.0;
+
+                fieldParticles = fieldParticles.filter(particle => {
+                    // Remove particles that are out of bounds
+                    if (particle.x < 0 || particle.x > canvas.width || 
+                        particle.y < 0 || particle.y > canvas.height) {
+                        return false;
+                    }
+
+                    // Remove particles that are too close to charges
+                    for(const charge of charges) {
+                        const dx = particle.x - charge.x;
+                        const dy = particle.y - charge.y;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < 15) {
+                            return false;
+                        }
+                    }
+
+                    const field = calculateNetField(particle);
+                    const magnitude = Math.sqrt(field.x ** 2 + field.y ** 2);
+                    
+                    ctx.beginPath();
+                    ctx.moveTo(particle.x, particle.y);
+
+                    if (magnitude > 0.1) { 
+                        const nx = field.x / magnitude;
+                        const ny = field.y / magnitude;
+                        particle.x += nx * particleSpeed;
+                        particle.y += ny * particleSpeed;
+                    }
+                    
+                    // Draw the particle as a tiny line to show direction
+                    ctx.lineTo(particle.x, particle.y);
+                    ctx.lineWidth = 1.2;
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+                    ctx.stroke();
+
+                    return true;
+                });
+            }
+
+            function animate() {
+                draw();
+                updateAndDrawParticles();
+                requestAnimationFrame(animate);
+            }
+
+
+            // --- UI & EVENT HANDLING ---
+            function updateChargeListUI() {
+                chargeListContainer.innerHTML = ''; // Clear existing list
+                if (charges.length === 0) {
+                    chargeListContainer.appendChild(noChargesMessage);
+                    noChargesMessage.style.display = 'block';
+                } else {
+                    noChargesMessage.style.display = 'none';
+                    charges.forEach((charge, index) => {
+                        const chargeElement = document.createElement('div');
+                        chargeElement.className = `flex items-center justify-between p-3 rounded-md ${charge.isPositive ? 'bg-red-900/30' : 'bg-blue-900/30'}`;
+                        chargeElement.innerHTML = `
+                            <div class="flex items-center gap-3">
+                                <span class="font-bold text-lg ${charge.isPositive ? 'text-red-400' : 'text-blue-400'}">${charge.isPositive ? '+' : '−'}</span>
+                                <div>
+                                    <p class="font-medium text-white">Magnitude: ${charge.magnitude}</p>
+                                    <p class="text-xs text-gray-400">Position: ${Math.round(charge.rawPosition)}%</p>
+                                </div>
+                            </div>
+                            <button data-index="${index}" class="remove-btn text-gray-500 hover:text-white">&times;</button>
+                        `;
+                        chargeListContainer.appendChild(chargeElement);
+                    });
+                }
+
+                // Re-add event listeners for the new remove buttons
+                document.querySelectorAll('.remove-btn').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        const indexToRemove = parseInt(e.target.dataset.index);
+                        charges.splice(indexToRemove, 1);
+                        updateChargeListUI();
+                        // No need to re-init particles when one is removed, they will just react.
+                    });
+                });
+            }
+
+            // Update slider value displays
+            positionSlider.addEventListener('input', (e) => positionValue.textContent = e.target.value);
+            magnitudeSlider.addEventListener('input', (e) => magnitudeValue.textContent = e.target.value);
+            densitySlider.addEventListener('input', (e) => {
+                particleCount = parseInt(e.target.value);
+                densityValue.textContent = e.target.value;
+                initializeParticles();
+            });
+            
+            // Update polarity toggle UI
+            polarityToggle.addEventListener('change', () => {
+                const isPositive = !polarityToggle.checked;
+                polarityIndicator.textContent = isPositive ? '+' : '-';
+                polarityIndicator.classList.toggle('translate-x-6', !isPositive);
+                polarityBg.classList.toggle('bg-red-600', isPositive);
+                polarityBg.classList.toggle('bg-blue-600', !isPositive);
+            });
+            // Initial state for polarity UI
+            polarityToggle.checked = false; // Initialize checkbox state to match UI
+            polarityBg.classList.add('bg-red-600');
+            polarityIndicator.textContent = '+';
+
+            // Add charge button listener
+            addChargeBtn.addEventListener('click', () => {
+                const rawPosition = parseInt(positionSlider.value);
+                const x = canvas.width / 2 + (canvas.width / 2 - 40) * (rawPosition / 100);
+                const y = canvas.height / 2;
+
+                const newCharge = {
+                    x: x,
+                    y: y,
+                    magnitude: parseInt(magnitudeSlider.value),
+                    isPositive: !polarityToggle.checked,
+                    rawPosition: rawPosition,
+                    id: Date.now()
+                };
+                charges.push(newCharge);
+                updateChargeListUI();
+                // No need to re-init particles when adding, they will just react.
+            });
+            
+            // Clear all charges
+            clearAllBtn.addEventListener('click', () => {
+                charges = [];
+                previewPoint = null;
+                updateChargeListUI();
+            });
+
+            // Canvas click listener to set the preview point
+            canvas.addEventListener('click', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                previewPoint = {
+                    x: (e.clientX - rect.left) * scaleX,
+                    y: (e.clientY - rect.top) * scaleY
+                };
+                // Static draw is not needed as animation loop handles it
+            });
+
+            // Mouse movement for particle generation
+            canvas.addEventListener('mousedown', () => {
+                isGeneratingParticles = true;
+            });
+
+            canvas.addEventListener('mouseup', () => {
+                isGeneratingParticles = false;
+                lastCursorPosition = null;
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                isGeneratingParticles = false;
+                lastCursorPosition = null;
+            });
+
+            canvas.addEventListener('mousemove', (e) => {
+                if (!isGeneratingParticles) return;
+                
+                const rect = canvas.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                // Only add particles if the cursor has moved a minimum distance
+                if (!lastCursorPosition || 
+                    Math.hypot(x - lastCursorPosition.x, y - lastCursorPosition.y) > 5) {
+                    addParticlesAtCursor(x, y);
+                    lastCursorPosition = { x, y };
+                }
+            });
+
+            // Generate particles button
+            document.getElementById('generate-particles-btn').addEventListener('click', initializeParticles);
+            
+            // --- INITIALIZATION ---
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas(); // Initial call to set size
+            updateChargeListUI();
+            animate(); // Start the animation loop
+        });
+    </script>
+</body>
+</html>
